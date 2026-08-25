@@ -1,0 +1,44 @@
+# ============================================================
+#  Telegram relay — runs on SERVER B (203.0.113.20)
+#
+#  Host networking, not published ports: the tunnel is IPv6-only and
+#  Docker's IPv6 port publishing needs daemon-level enable_ipv6 and is
+#  unreliable. Binding nginx straight to B's 6to4 address sidesteps all
+#  of that. nginx's own allow/deny is what restricts access.
+#
+#  Deploy:  scp -r relay/ user@203.0.113.20:~/tunnel-relay/
+#           cd ~/tunnel-relay && cp .env.example .env && $EDITOR .env
+#           docker compose up -d --build
+# ============================================================
+
+services:
+  telegram-relay:
+    build: .
+    image: telegram-relay:latest
+    container_name: telegram-relay
+    restart: unless-stopped
+
+    network_mode: host
+
+    volumes:
+      - ./telegram-relay.conf.template:/etc/nginx/templates/telegram-relay.conf.template:ro
+
+    environment:
+      # nginx:alpine runs envsubst over /etc/nginx/templates/*.template at boot.
+      BIND_IP6: "${BIND_IP6:-2002:cb00:7114::1}"
+      RELAY_PORT: "${RELAY_PORT:-8081}"
+      ALLOW_PREFIX: "${ALLOW_PREFIX:-2002:cb00:710a::/48}"
+      RELAY_RESOLVER: "${RELAY_RESOLVER:-1.1.1.1 8.8.8.8}"
+      NGINX_ENVSUBST_TEMPLATE_SUFFIX: ".template"
+
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://[::1]:${RELAY_PORT:-8081}/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"

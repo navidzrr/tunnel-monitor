@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tunnel Monitor</title>
+<link rel="stylesheet" href="/static/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛰️</text></svg>">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="logo">🛰️</span>
+    <div>
+      <h1 id="title">Tunnel Monitor</h1>
+      <div class="sub" id="subtitle">connecting…</div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="range" id="range">
+      <button data-range="15m">15m</button>
+      <button data-range="1h" class="active">1h</button>
+      <button data-range="6h">6h</button>
+      <button data-range="24h">24h</button>
+      <button data-range="7d">7d</button>
+      <button data-range="30d">30d</button>
+    </div>
+    <button class="btn" id="muteBtn" title="Silence Telegram alerts">🔔 Alerts on</button>
+    <button class="btn" id="tgBtn" title="Send a test message through the relay">📨 Test bot</button>
+    <div class="conn" id="conn"><span class="dot"></span><span id="connText">offline</span></div>
+  </div>
+</header>
+
+<main>
+  <section id="cards" class="cards"></section>
+
+  <section class="panel" id="tunnelPanel">
+    <div class="panel-head">
+      <h2>Tunnel interfaces</h2>
+      <div class="hint" id="ipsecHint"></div>
+    </div>
+    <div id="ifaces" class="ifaces"></div>
+  </section>
+
+  <section class="grid2">
+    <div class="panel">
+      <div class="panel-head">
+        <h2>Latency</h2>
+        <div class="legend">
+          <span><i class="sw band"></i>min–max</span>
+          <span><i class="sw avg"></i>avg</span>
+          <span><i class="sw p95"></i>p95</span>
+        </div>
+      </div>
+      <div class="chart" id="chartLatency"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h2>Packet loss</h2>
+        <div class="legend"><span><i class="sw loss"></i>% lost per round</span></div>
+      </div>
+      <div class="chart" id="chartLoss"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h2>Jitter</h2>
+        <div class="legend">
+          <span><i class="sw jit"></i>mean deviation</span>
+          <span><i class="sw jitrfc"></i>RFC 3550</span>
+        </div>
+      </div>
+      <div class="chart" id="chartJitter"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h2>Tunnel throughput</h2>
+        <div class="legend">
+          <span><i class="sw rx"></i>in</span>
+          <span><i class="sw tx"></i>out</span>
+        </div>
+      </div>
+      <div class="chart" id="chartThroughput"></div>
+    </div>
+  </section>
+
+  <section class="grid2">
+    <div class="panel">
+      <div class="panel-head"><h2>Alert rules</h2></div>
+      <div id="rules" class="rules"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h2>Event log</h2>
+        <div class="hint" id="tgStatus"></div>
+      </div>
+      <div id="events" class="events"></div>
+    </div>
+  </section>
+</main>
+
+<div id="toast" class="toast"></div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,46 @@
+# ============================================================
+#  Tunnel Monitor — runs on SERVER A (the IR side)
+#
+#  host networking is required: the container must see the GRE/IPIP
+#  interface and send ICMP over it. NET_RAW allows raw ICMP sockets,
+#  NET_ADMIN allows reading xfrm/IPsec state.
+# ============================================================
+
+services:
+  panel:
+    build: ./panel
+    image: tunnel-monitor:latest
+    container_name: tunnel-monitor
+    restart: unless-stopped
+
+    network_mode: host
+    cap_add:
+      - NET_RAW      # raw ICMP sockets for ping / PMTU / traceroute
+      - NET_ADMIN    # ip xfrm state, tunnel device details
+
+    volumes:
+      - ./config.yml:/config/config.yml:ro
+      - tunnel-data:/data
+      # Read-only view of host network state for interface counters.
+      - /sys/class/net:/sys/class/net:ro
+
+    environment:
+      PANEL_PORT: "${PANEL_PORT:-8088}"
+      PANEL_AUTH_USER: "${PANEL_AUTH_USER:-}"
+      PANEL_AUTH_PASS: "${PANEL_AUTH_PASS:-}"
+      TELEGRAM_TOKEN: "${TELEGRAM_TOKEN:-}"
+      TELEGRAM_CHAT_ID: "${TELEGRAM_CHAT_ID:-}"
+      # Point this at the relay on Server B, reachable over the tunnel.
+      TELEGRAM_API_BASE: "${TELEGRAM_API_BASE:-}"
+      TELEGRAM_PROXY: "${TELEGRAM_PROXY:-}"
+      LOG_LEVEL: "${LOG_LEVEL:-INFO}"
+      TZ: "${TZ:-UTC}"
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  tunnel-data:

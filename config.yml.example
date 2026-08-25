@@ -1,0 +1,189 @@
+# ============================================================
+#  Tunnel Monitor — GENERIC reference configuration
+#
+#  This is the annotated IPv4 example. The live config for this
+#  deployment is already written in ../config.yml (6to4 GRE,
+#  IPv6-only inside). Use this file to look up options, not as
+#  the thing you edit.
+# ============================================================
+
+panel:
+  title: "IR <-> EU Tunnel"
+  listen: "0.0.0.0"
+  port: 8088
+  # Optional HTTP basic auth for the web panel. Leave blank to disable.
+  auth_user: ""
+  auth_pass: ""
+
+database:
+  path: "/data/tunnel.db"
+  # Keep raw per-probe samples for this many days, then roll up to hourly.
+  retention_days: 7
+  # Keep hourly rollups for this many days.
+  rollup_retention_days: 180
+
+# ------------------------------------------------------------
+#  Probe targets. Each one is measured independently.
+#  Put the FAR END of the tunnel here (Server B's tunnel IP),
+#  plus whatever reference targets you want to compare against.
+# ------------------------------------------------------------
+targets:
+  - id: tunnel_b
+    name: "Server B (over tunnel)"
+    host: "10.10.10.2"          # B's private IP inside the GRE/IPIP tunnel
+    kind: tunnel                # tunnel | reference | internet
+    interval: 10                # seconds between probe rounds
+    count: 10                   # echo requests per round
+    packet_size: 64             # ICMP payload bytes
+    timeout: 2.0                # per-packet timeout, seconds
+    # Optional TCP handshake probe alongside ICMP (measures real service RTT)
+    tcp_port: 22
+
+  - id: b_public
+    name: "Server B (public IP, direct)"
+    host: "203.0.113.10"        # B's public address — the tunnel's underlay path
+    kind: reference
+    interval: 30
+    count: 5
+    packet_size: 64
+    timeout: 2.0
+
+  - id: gw_local
+    name: "A upstream gateway"
+    host: "192.168.1.1"
+    kind: reference
+    interval: 60
+    count: 5
+    timeout: 1.5
+
+# ------------------------------------------------------------
+#  Tunnel network interfaces to watch on THIS host (Server A).
+#  Counters, link state, MTU, and flap detection.
+# ------------------------------------------------------------
+interfaces:
+  - name: "gre1"
+    label: "GRE tunnel to B"
+    poll: 5                     # seconds
+  # - name: "ipip0"
+  # - name: "eth0"
+
+# ------------------------------------------------------------
+#  IPsec / xfrm monitoring (harmless to leave on if unused)
+# ------------------------------------------------------------
+ipsec:
+  enabled: true
+  poll: 30
+  # If you run strongSwan, this adds SA detail via swanctl.
+  swanctl: false
+
+# ------------------------------------------------------------
+#  Optional throughput testing via iperf3.
+#  Requires `iperf3 -s` running on Server B.
+# ------------------------------------------------------------
+iperf:
+  enabled: false
+  host: "10.10.10.2"
+  port: 5201
+  duration: 5
+  # Auto-run every N seconds (0 = manual only, from the panel/bot)
+  interval: 0
+
+# ------------------------------------------------------------
+#  Path MTU discovery — finds the largest packet that survives
+#  the tunnel without fragmentation. Catches MSS/MTU misconfig,
+#  the #1 cause of "ping works but TCP stalls" on GRE tunnels.
+# ------------------------------------------------------------
+pmtu:
+  enabled: true
+  target: "tunnel_b"
+  interval: 900               # 15 min
+  low: 576
+  high: 1500
+
+# ------------------------------------------------------------
+#  Alert rules. Each fires only after the condition holds
+#  continuously for `for_seconds`, then resolves the same way.
+# ------------------------------------------------------------
+alerts:
+  enabled: true
+  # Don't re-spam a still-firing alert more often than this.
+  renotify_seconds: 1800
+  rules:
+    - id: tunnel_down
+      target: tunnel_b
+      metric: loss
+      op: ">="
+      value: 100
+      for_seconds: 30
+      severity: critical
+      message: "Tunnel is DOWN — 100% packet loss to Server B"
+
+    - id: tunnel_loss
+      target: tunnel_b
+      metric: loss
+      op: ">"
+      value: 5
+      for_seconds: 60
+      severity: warning
+      message: "Packet loss on tunnel above 5%"
+
+    - id: tunnel_latency
+      target: tunnel_b
+      metric: rtt_avg
+      op: ">"
+      value: 250
+      for_seconds: 120
+      severity: warning
+      message: "Tunnel latency above 250ms"
+
+    - id: tunnel_jitter
+      target: tunnel_b
+      metric: jitter
+      op: ">"
+      value: 40
+      for_seconds: 120
+      severity: warning
+      message: "Tunnel jitter above 40ms — link is unstable"
+
+    - id: tunnel_mos
+      target: tunnel_b
+      metric: mos
+      op: "<"
+      value: 3.0
+      for_seconds: 180
+      severity: warning
+      message: "Tunnel quality (MOS) degraded below 3.0"
+
+    - id: underlay_loss
+      target: b_public
+      metric: loss
+      op: ">"
+      value: 10
+      for_seconds: 120
+      severity: warning
+      message: "Loss on the underlay path to B's public IP — problem is upstream, not the tunnel"
+
+# ------------------------------------------------------------
+#  Telegram bot.
+#
+#  IMPORTANT: Server A cannot reach
+#  api.telegram.org directly. Point `api_base` at the relay
+#  running on Server B (see relay/docker-compose.yml), reachable
+#  over the tunnel. Then A never touches Telegram directly.
+#
+#  Alternatively set `proxy` to a SOCKS5/HTTP proxy on B.
+#  Env overrides: TELEGRAM_TOKEN, TELEGRAM_CHAT_ID,
+#                 TELEGRAM_API_BASE, TELEGRAM_PROXY
+# ------------------------------------------------------------
+telegram:
+  enabled: true
+  token: ""                              # from @BotFather
+  chat_id: ""                            # your user or group id
+  api_base: "http://10.10.10.2:8081"     # the relay on Server B, over the tunnel
+  proxy: ""                              # e.g. socks5://10.10.10.2:1080 (alternative to api_base)
+  # Accept bot commands (/status, /ping, ...) via long polling.
+  commands: true
+  # Only these chat ids may issue commands. Empty = only chat_id above.
+  allowed_chat_ids: []
+  # Send a daily digest at this hour (24h, server local time). -1 disables.
+  daily_digest_hour: 9
